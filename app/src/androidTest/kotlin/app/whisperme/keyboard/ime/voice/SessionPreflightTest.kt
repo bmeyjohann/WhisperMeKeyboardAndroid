@@ -25,11 +25,14 @@ class SessionPreflightTest {
         assertEquals(Auth0Manager.SessionStatus.SIGN_IN_REQUIRED, auth.sessionStatus.value)
         val manager by context.keyboardManager()
         instrumentation.runOnMainSync {
-            KeyboardManager::class.java.getDeclaredMethod("startVoiceRecording").apply { isAccessible = true }.invoke(manager)
+            manager.voiceButtonDown()
+            manager.voiceButtonUp(80)
         }
         val errorDeadline = SystemClock.elapsedRealtime() + 16000
         while (manager.voiceErrorMessage.value == null && SystemClock.elapsedRealtime() < errorDeadline) SystemClock.sleep(20)
         assertFalse(manager.isVoiceRecording.value)
+        assertFalse(manager.isVoiceRetryable.value)
+        assertFalse(manager.shouldShowVoiceUi())
         assertTrue(manager.voiceErrorMessage.value.orEmpty().contains("No audio was recorded"))
         for (field in listOf("mediaRecorder", "audioRecord")) {
             val member = KeyboardManager::class.java.getDeclaredField(field).apply { isAccessible = true }

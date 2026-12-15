@@ -37,7 +37,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -47,7 +46,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import dev.patrickgold.compose.tooltip.PlainTooltip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import app.whisperme.keyboard.FlorisImeService
 import app.whisperme.keyboard.ime.keyboard.ComputingEvaluator
 import app.whisperme.keyboard.ime.text.keyboard.TextKeyData
@@ -57,6 +57,7 @@ import app.whisperme.keyboard.keyboardManager
 import org.florisboard.lib.snygg.ui.SnyggBox
 import org.florisboard.lib.snygg.SnyggSelector
 import org.florisboard.lib.snygg.ui.SnyggIcon
+import org.florisboard.lib.snygg.ui.SnyggText
 
 enum class VoiceButtonState {
     IDLE,
@@ -68,7 +69,8 @@ enum class VoiceButtonState {
 fun VoiceActionButton(
     action: QuickAction,
     evaluator: ComputingEvaluator,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
+    type: QuickActionBarType,
 ) {
     val context = LocalContext.current
     val keyboardManager by context.keyboardManager()
@@ -87,7 +89,9 @@ fun VoiceActionButton(
         else -> VoiceButtonState.IDLE
     }
 
-    val elementName = FlorisImeUi.SmartbarActionKey.elementName
+    val tile = type == QuickActionBarType.INTERACTIVE_TILE
+    val elementName = if (tile) FlorisImeUi.SmartbarActionTile.elementName else FlorisImeUi.SmartbarActionKey.elementName
+    val label = action.computeDisplayName(evaluator)
     val attributes = mapOf(FlorisImeUi.Attr.Code to action.keyData().code)
 
     // Determine selector based on state
@@ -110,97 +114,95 @@ fun VoiceActionButton(
         label = "recording_pulse"
     )
 
-    // Need to manually cancel an action if this composable suddenly leaves the composition to prevent the key from
-    // being stuck in the pressed state
-    DisposableEffect(action, isEnabled) {
-        onDispose {
-            keyboardManager.voiceButtonUp(0, canceled = true)
-        }
-    }
-
-    PlainTooltip(action.computeTooltip(evaluator)) {
-        SnyggBox(
-            elementName = elementName,
-            attributes = attributes,
-            selector = selector,
-            modifier = modifier,
-            clickAndSemanticsModifier = Modifier
-                .aspectRatio(1f)
-                .indication(interactionSource, LocalIndication.current)
-                .pointerInput(action, isEnabled) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown()
-                        down.consume()
-                        if (isEnabled) {
-                            val press = PressInteraction.Press(down.position)
-                            inputFeedbackController?.keyPress(TextKeyData.UNSPECIFIED)
-                            interactionSource.tryEmit(press)
-                            keyboardManager.voiceButtonDown()
-                            var released = false
-                            try {
-                                val up = waitForUpOrCancellation()
-                                if (up != null) {
-                                    up.consume()
-                                    interactionSource.tryEmit(PressInteraction.Release(press))
-                                    released = true
-                                    keyboardManager.voiceButtonUp(up.uptimeMillis - down.uptimeMillis)
-                                } else {
-                                    interactionSource.tryEmit(PressInteraction.Cancel(press))
-                                    keyboardManager.voiceButtonUp(0, canceled = true)
-                                }
-                            } finally {
-                                if (!released) {
-                                    interactionSource.tryEmit(PressInteraction.Cancel(press))
-                                    keyboardManager.voiceButtonUp(0, canceled = true)
-                                }
+    // A long-press tooltip would compete with hold-to-dictate for the release event.
+    SnyggBox(
+        elementName = elementName,
+        attributes = attributes,
+        selector = selector,
+        modifier = modifier,
+        clickAndSemanticsModifier = Modifier
+            .aspectRatio(1f)
+            .semantics { contentDescription = label }
+            .indication(interactionSource, LocalIndication.current)
+            .pointerInput(action, isEnabled) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    if (isEnabled && keyboardManager.voiceButtonDown()) {
+                        val press = PressInteraction.Press(down.position)
+                        inputFeedbackController?.keyPress(TextKeyData.UNSPECIFIED)
+                        interactionSource.tryEmit(press)
+                        var released = false
+                        try {
+                            val up = waitForUpOrCancellation()
+                            if (up != null) {
+                                up.consume()
+                                released = true
+                                interactionSource.tryEmit(PressInteraction.Release(press))
+                                keyboardManager.voiceButtonUp(up.uptimeMillis - down.uptimeMillis)
+                                if (tile) keyboardManager.activeState.isActionsOverflowVisible = false
+                            }
+                        } finally {
+                            // Only the pointer that began this press may cancel it on disposal.
+                            if (!released) {
+                                interactionSource.tryEmit(PressInteraction.Cancel(press))
+                                keyboardManager.voiceButtonUp(0, canceled = true)
                             }
                         }
                     }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                when (voiceState) {
-                    VoiceButtonState.IDLE -> {
-                        SnyggBox(
-                            elementName = "$elementName-icon",
-                            attributes = attributes,
-                            selector = selector,
-                        ) {
-                            WhispermeLogoIcon(
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                    }
-
-                    VoiceButtonState.RECORDING -> {
-                        SnyggBox(
-                            elementName = "$elementName-icon",
-                            attributes = attributes,
-                            selector = selector,
-                        ) {
-                            SnyggIcon(
-                                imageVector = Icons.Default.Stop,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .scale(recordingPulse)
-                            )
-                        }
-                    }
-
-                    VoiceButtonState.PROCESSING -> {
-                        SnyggBox(
-                            elementName = "$elementName-icon",
-                            attributes = attributes,
-                            selector = selector,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp
-                            )
-                        }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            when (voiceState) {
+                VoiceButtonState.IDLE -> {
+                    SnyggBox(
+                        elementName = "$elementName-icon",
+                        attributes = attributes,
+                        selector = selector,
+                    ) {
+                        WhispermeLogoIcon(
+                            modifier = Modifier.size(30.dp)
+                        )
                     }
                 }
+
+                VoiceButtonState.RECORDING -> {
+                    SnyggBox(
+                        elementName = "$elementName-icon",
+                        attributes = attributes,
+                        selector = selector,
+                    ) {
+                        SnyggIcon(
+                            imageVector = Icons.Default.Stop,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .scale(recordingPulse)
+                        )
+                    }
+                }
+
+                VoiceButtonState.PROCESSING -> {
+                    SnyggBox(
+                        elementName = "$elementName-icon",
+                        attributes = attributes,
+                        selector = selector,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    }
+                }
+            }
+            if (tile) {
+                SnyggText(
+                    elementName = "$elementName-text",
+                    attributes = attributes,
+                    selector = selector,
+                    text = label,
+                )
             }
         }
     }

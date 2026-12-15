@@ -39,6 +39,7 @@ import app.whisperme.keyboard.FlorisImeService
 import app.whisperme.keyboard.ime.keyboard.ComputingEvaluator
 import app.whisperme.keyboard.ime.keyboard.computeImageVector
 import app.whisperme.keyboard.ime.keyboard.computeLabel
+import app.whisperme.keyboard.ime.text.key.KeyCode
 import app.whisperme.keyboard.ime.text.keyboard.TextKeyData
 import app.whisperme.keyboard.ime.theme.FlorisImeUi
 import org.florisboard.lib.snygg.SnyggSelector
@@ -59,6 +60,11 @@ fun QuickActionButton(
     modifier: Modifier = Modifier,
     type: QuickActionBarType = QuickActionBarType.INTERACTIVE_BUTTON,
 ) {
+    if (type != QuickActionBarType.EDITOR_TILE && action.keyData().code == KeyCode.VOICE_INPUT) {
+        VoiceActionButton(action, evaluator, modifier, type)
+        return
+    }
+
     val context = LocalContext.current
     // Get the inputFeedbackController through the FlorisImeService companion-object.
     val inputFeedbackController = FlorisImeService.inputFeedbackController()

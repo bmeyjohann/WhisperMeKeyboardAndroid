@@ -54,12 +54,9 @@ import app.whisperme.keyboard.R
 import app.whisperme.keyboard.app.florisPreferenceModel
 import app.whisperme.keyboard.ime.keyboard.FlorisImeSizing
 import app.whisperme.keyboard.ime.nlp.NlpInlineAutofill
-import app.whisperme.keyboard.ime.smartbar.quickaction.QuickAction
 import app.whisperme.keyboard.ime.smartbar.quickaction.QuickActionButton
 import app.whisperme.keyboard.ime.smartbar.quickaction.QuickActionsRow
 import app.whisperme.keyboard.ime.smartbar.quickaction.ToggleOverflowPanelAction
-import app.whisperme.keyboard.ime.smartbar.quickaction.VoiceActionButton
-import app.whisperme.keyboard.ime.text.key.KeyCode
 import app.whisperme.keyboard.ime.theme.FlorisImeUi
 import app.whisperme.keyboard.keyboardManager
 import app.whisperme.keyboard.lib.compose.horizontalTween
@@ -91,20 +88,13 @@ private val NoAnimationTween = tween<Float>(0)
 
 @Composable
 fun Smartbar() {
-    val authContext = LocalContext.current
-    val auth = app.whisperme.keyboard.app.auth.Auth0Manager.getInstance(authContext)
-    val session by auth.sessionStatus.collectAsState()
-    val voiceManager by authContext.keyboardManager()
+    val voiceManager by LocalContext.current.keyboardManager()
     val recording by voiceManager.isVoiceRecording.collectAsState()
     val processing by voiceManager.isVoiceProcessing.collectAsState()
     val suggestion by voiceManager.preferenceSuggestion.collectAsState()
     val editorOpen by voiceManager.preferenceEditorOpen.collectAsState()
     if (!recording && !processing && suggestion != null && editorOpen) {
         app.whisperme.keyboard.ime.voice.PreferenceSuggestionDialog()
-        return
-    }
-    if (!recording && !processing && session != app.whisperme.keyboard.app.auth.Auth0Manager.SessionStatus.READY) {
-        app.whisperme.keyboard.app.auth.SessionNotice(auth) { app.whisperme.keyboard.FlorisImeService.launchSettings() }
         return
     }
     val prefs by florisPreferenceModel()
@@ -311,20 +301,11 @@ private fun SmartbarMainRow(modifier: Modifier = Modifier) {
         }
 
         if (action != null) {
-            // Use custom voice button for voice input, regular button for others
-            if (action is QuickAction.InsertKey && action.data.code == KeyCode.VOICE_INPUT) {
-                VoiceActionButton(
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                    action = action,
-                    evaluator = evaluator,
-                )
-            } else {
-                QuickActionButton(
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                    action = action,
-                    evaluator = evaluator,
-                )
-            }
+            QuickActionButton(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                action = action,
+                evaluator = evaluator,
+            )
         } else {
             Spacer(
                 modifier = Modifier

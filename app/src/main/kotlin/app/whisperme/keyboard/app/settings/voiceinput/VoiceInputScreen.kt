@@ -53,7 +53,7 @@ fun VoiceInputScreen() = FlorisScreen {
 
     content {
         app.whisperme.keyboard.app.settings.VoiceAccountSettings()
-        Text("Tap the WhisperMe icon to start or stop. Hold for at least one second, speak, then release to finish.", modifier = Modifier.padding(16.dp))
+        Text("Tap WhisperMe to start, then tap again to stop. Or hold while speaking for at least one second and release to finish.", modifier = Modifier.padding(16.dp))
         Preference(title = "Saved preferences", summary = "View saved instructions, choose your writing style, and turn preferences on or off",
             onClick = { navController.navigate(Routes.Settings.VoiceInputNotes) })
         var advanced by remember { mutableStateOf(false) }

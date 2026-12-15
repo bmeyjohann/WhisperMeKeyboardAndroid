@@ -8,6 +8,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.whisperme.keyboard.FlorisImeService
+import app.whisperme.keyboard.app.auth.Auth0Manager
+import app.whisperme.keyboard.app.auth.LocalVoiceSession
 import app.whisperme.keyboard.app.florisPreferenceModel
 import app.whisperme.keyboard.app.settings.voiceinput.VoiceTranscriptionProvider
 import app.whisperme.keyboard.ime.ImeUiMode
@@ -58,9 +60,10 @@ class VoiceCanvasTest {
         }
         error("Voice canvas accessibility node not found: $dump")
     }
-    private fun tap(x: Float, y: Float) {
+    private fun tap(x: Float, y: Float, holdMs: Long = 0) {
         val now = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            if (action == MotionEvent.ACTION_UP && holdMs > 0) SystemClock.sleep(holdMs)
             val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
             assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true))
@@ -68,10 +71,7 @@ class VoiceCanvasTest {
         }
         instrumentation.waitForIdleSync()
     }
-    @Test fun canvasFinishesAndCancelDoesNotBubble() {
-        val manager by context.keyboardManager()
-        val prefs by florisPreferenceModel()
-        val oldProvider = prefs.voiceInput.transcriptionProvider.get()
+    private fun showKeyboard() {
         val service = instrumentation.uiAutomation.serviceInfo
         service.flags = service.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         instrumentation.uiAutomation.serviceInfo = service
@@ -85,6 +85,62 @@ class VoiceCanvasTest {
         SystemClock.sleep(1200) // Let the fixture's delayed showSoftInput finish before changing modes.
         instrumentation.runOnMainSync { FlorisImeService.showUi() }
         SystemClock.sleep(1500)
+    }
+
+    // Run signed out or with the loopback continuity fixture, which returns a retryable
+    // processing failure only after receiving session.stop. For the offline case,
+    // pass -e offline true with the local session provisioned and no reverse tunnel.
+    @Test fun smartbarVoiceTapAndHold() {
+        val manager by context.keyboardManager()
+        val local = LocalVoiceSession.configured(context)
+        val label = context.getString(app.whisperme.keyboard.R.string.quick_action__voice_input)
+        fun pressVoice(holdMs: Long = 0) {
+            val icon = node { it.contentDescription?.toString() == label }
+            val bounds = Rect().also { icon.getBoundsInScreen(it) }
+            tap(bounds.exactCenterX(), bounds.exactCenterY(), holdMs)
+        }
+        fun awaitState(condition: () -> Boolean) {
+            val deadline = SystemClock.elapsedRealtime() + 10000
+            while (!condition() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(30)
+            assertTrue("Unexpected voice state: ${manager.voiceErrorMessage.value}", condition())
+        }
+        try {
+            showKeyboard()
+            val offline = InstrumentationRegistry.getArguments().getString("offline") == "true"
+            if (!local || offline) {
+                val auth = Auth0Manager.getInstance(context)
+                val expected = if (offline) Auth0Manager.SessionStatus.RETRY else Auth0Manager.SessionStatus.SIGN_IN_REQUIRED
+                awaitState { auth.sessionStatus.value == expected }
+                pressVoice()
+                awaitState { manager.voiceErrorMessage.value.orEmpty().contains("No audio was recorded") }
+                assertEquals(!offline, manager.isVoiceAuthError.value)
+                assertFalse(manager.shouldShowVoiceUi())
+                assertEquals(ImeUiMode.TEXT, manager.activeState.imeUiMode)
+                node { it.contentDescription?.toString() == label }
+                return
+            }
+            assertTrue(LocalVoiceSession.active(context))
+            pressVoice()
+            awaitState { manager.isVoiceRecording.value && manager.activeState.imeUiMode == ImeUiMode.VOICE_RECORDING }
+            pressVoice()
+            awaitState { !manager.isVoiceRecording.value && manager.isVoiceRetryable.value }
+            assertEquals("Synthetic processing failure", manager.voiceErrorMessage.value)
+            instrumentation.runOnMainSync { manager.cancelVoiceProcessing() }
+            instrumentation.waitForIdleSync()
+            pressVoice(1800)
+            awaitState { !manager.isVoiceRecording.value && manager.isVoiceRetryable.value }
+            assertEquals("Synthetic processing failure", manager.voiceErrorMessage.value)
+        } finally {
+            instrumentation.runOnMainSync { manager.cancelVoiceProcessing() }
+            fixture("finish")
+        }
+    }
+
+    @Test fun canvasFinishesAndCancelDoesNotBubble() {
+        val manager by context.keyboardManager()
+        val prefs by florisPreferenceModel()
+        val oldProvider = prefs.voiceInput.transcriptionProvider.get()
+        showKeyboard()
         val original = fixture("snapshot")!!.getString("sha256")
         try {
             prefs.voiceInput.transcriptionProvider.set(VoiceTranscriptionProvider.MUSE_REALTIME)

@@ -1445,23 +1445,29 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
 
     private val voiceButtonGesture = VoiceButtonGesture()
 
-    fun voiceButtonDown() {
-        if (voiceButtonGesture.down(_isVoiceRecording.value,
-                _isVoiceProcessing.value || _isVoiceRetryable.value ||
-                    (voiceAuthJob?.isActive == true || realtimeStartJob?.isActive == true) && !_isVoiceRecording.value)) startVoiceRecording()
+    fun voiceButtonDown(): Boolean {
+        if (voiceButtonGesture.held) return false
+        val recording = _isVoiceRecording.value
+        val start = voiceButtonGesture.down(
+            recording = recording,
+            busy = _isVoiceProcessing.value || _isVoiceRetryable.value || _voiceFinalText.value != null,
+            starting = !recording && (voiceAuthJob?.isActive == true || realtimeStartJob?.isActive == true),
+        )
+        if (start) startVoiceRecording()
+        return voiceButtonGesture.held
     }
 
     fun voiceButtonUp(heldMs: Long, canceled: Boolean = false) {
         when (voiceButtonGesture.up(heldMs, canceled)) {
             VoiceButtonGesture.Release.CANCEL -> { cancelVoiceProcessing(); return }
-            VoiceButtonGesture.Release.NONE -> return
+            VoiceButtonGesture.Release.NONE -> Unit
             VoiceButtonGesture.Release.FINISH -> if (_isVoiceRecording.value) {
                 voiceButtonGesture.consumeFinish()
                 stopVoiceRecording()
             }
             VoiceButtonGesture.Release.LATCH -> Unit
         }
-        if (_isVoiceRecording.value || _isVoiceProcessing.value || _isVoiceRetryable.value) {
+        if (shouldShowVoiceUi()) {
             rememberUiModeBeforeVoice()
             activeState.imeUiMode = ImeUiMode.VOICE_RECORDING
         }
@@ -1485,10 +1491,14 @@ class KeyboardManager(context: Context) : InputKeyEventReceiver {
             val manager = Auth0Manager.getInstance(appContext)
             val ready = kotlinx.coroutines.withTimeoutOrNull(15_000) { manager.getBackendAccessToken(voiceCapabilitiesUrl()) } != null
             if (!ready) {
-                handleVoiceError(if (manager.sessionStatus.value == Auth0Manager.SessionStatus.SIGN_IN_REQUIRED)
-                    "Please sign in before recording. No audio was recorded."
-                    else "Could not check your session. Check your connection and retry; no audio was recorded.",
-                    manager.sessionStatus.value == Auth0Manager.SessionStatus.SIGN_IN_REQUIRED)
+                // No capture exists to retry. Keep typing available and let the next press recheck.
+                voiceButtonGesture.reset()
+                val signIn = manager.sessionStatus.value == Auth0Manager.SessionStatus.SIGN_IN_REQUIRED
+                val message = if (signIn) "Sign in to WhisperMe to dictate. No audio was recorded."
+                    else "Check your connection and tap WhisperMe again. No audio was recorded."
+                _voiceErrorMessage.value = message
+                _isVoiceAuthError.value = signIn
+                appContext.showShortToast(message)
                 return@launch
             }
             if (FlorisImeService.currentInputConnection() !== originalConnection ||
