@@ -203,11 +203,8 @@ class FlorisAppActivity : ComponentActivity() {
                         }
                         .imePadding(),
                 ) {
-                    app.whisperme.keyboard.app.auth.SessionNotice(Auth0Manager.getInstance(this@FlorisAppActivity), Modifier.statusBarsPadding()) {
-                        Auth0Manager.getInstance(this@FlorisAppActivity).login(this@FlorisAppActivity) { _, _ -> }
-                    }
                     if (app.whisperme.keyboard.app.auth.LocalVoiceSession.configured(this@FlorisAppActivity)) {
-                        androidx.compose.material3.Text("LOCAL TEST · loopback server · account services disabled")
+                        androidx.compose.material3.Text("LOCAL TEST · loopback server · account services disabled", Modifier.statusBarsPadding())
                     }
                     Routes.AppNavHost(
                         modifier = Modifier.weight(1.0f),

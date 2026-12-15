@@ -25,7 +25,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.whisperme.keyboard.app.LocalNavController
 import app.whisperme.keyboard.app.Routes
 import app.whisperme.keyboard.app.auth.Auth0Manager
-import app.whisperme.keyboard.lib.compose.FlorisScreen
+import app.whisperme.keyboard.app.settings.Page
+import app.whisperme.keyboard.app.settings.Panel
+import app.whisperme.keyboard.app.settings.WhisperPage
 import app.whisperme.keyboard.lib.util.InputMethodUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -96,85 +98,79 @@ internal fun AccountScreen() {
         } finally { loading = false }
     }
 
-    FlorisScreen {
-        title = "Account and usage"
-        previewFieldVisible = false
-        scrollable = false
-        content {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item {
-                    Text(if (signedIn) profile?.email ?: "Signed in to WhisperMe" else "Sign in to view your account and usage.")
-                    Button(enabled = !authBusy, onClick = {
-                        val activity = context.accountActivity()
-                        if (activity == null) { notice = "Open WhisperMe settings to manage your sign-in." }
-                        else {
-                            authBusy = true
-                            if (signedIn) auth.logout(activity) { success, _ ->
-                                authBusy = false; account = null; plans = emptyList(); checkedAt = null
-                                notice = if (success) null else "Signed out on this device. Browser sign-out could not be completed."
-                            } else auth.login(activity) { success, _ ->
-                                authBusy = false
-                                notice = if (success) null else "Sign-in was not completed. Please retry when you are ready."
-                                if (success) revision++
-                            }
-                        }
-                    }) { Text(if (authBusy) "Please wait…" else if (signedIn) "Sign out" else "Sign in") }
-                    Text("Transcripts stay on this device, including after sign-out. Manage or delete them in Transcripts.", style = MaterialTheme.typography.bodySmall)
-                    if (signedIn) TextButton(enabled = !loading && !saving, onClick = { revision++ }) { Text("Refresh account") }
-                    if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    if (account != null && notice != null) Text("Showing previously received information. Current access and balance could not be checked.")
-                }
-                val details = account.takeIf { signedIn }
-                if (details != null) {
-                    item {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("Access: ${details.access.state}", style = MaterialTheme.typography.titleMedium)
-                                Text(if (details.access.allowed) "Voice access allowed" else "Voice access currently unavailable")
-                                // Keep server purchase prompts and URLs out of the consumption-only app.
-                                if (!details.access.allowed) Text(when (details.access.state) {
-                                    "quota_exhausted" -> "Your usage allowance for this period is exhausted."
-                                    "revoked" -> "Account access is paused for review. Contact support for help."
-                                    else -> "This account currently has no voice access. Contact support for help."
-                                })
-                                if (!details.access.enforcementEnabled) Text("Usage enforcement is currently off. The server still decides voice access.")
-                                details.access.planId?.let { id -> Text("Plan: ${plans.find { it.id == id }?.name ?: id}") }
-                                Text("Subscription: ${details.subscription.status}")
-                                details.access.expiresAt?.let { Text("Access expires: ${accountDate(it)}") }
-                                Text("Audio remaining: ${String.format(Locale.getDefault(), "%.1f", details.usage.remainingAudioSeconds / 60)} minutes")
-                                Text("Audio used: ${String.format(Locale.getDefault(), "%.1f / %.1f", details.usage.audioSeconds / 60, details.usage.audioSecondsLimit / 60)} minutes")
-                                Text("Processing starts remaining: ${details.usage.remainingProcessingStarts}")
-                                Text("Processing starts used: ${details.usage.processingStarts} / ${details.usage.processingStartsLimit}")
-                                Text("Period starts: ${accountDate(details.usage.periodStart)}")
-                                Text("Resets: ${accountDate(details.usage.periodEnd)}")
-                                checkedAt?.let { Text("Last checked: $it", style = MaterialTheme.typography.bodySmall) }
-                                Text("Purchases and payment management are unavailable in this Android app.", style = MaterialTheme.typography.bodySmall)
-                                planNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                            }
+    WhisperPage(Page.Account, scrollable = false) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item { Panel {
+                Text(if (signedIn) profile?.email ?: "Signed in to WhisperMe" else "Sign in to view your account and usage.")
+                Button(enabled = !authBusy, onClick = {
+                    val activity = context.accountActivity()
+                    if (activity == null) { notice = "Open WhisperMe settings to manage your sign-in." }
+                    else {
+                        authBusy = true
+                        if (signedIn) auth.logout(activity) { success, _ ->
+                            authBusy = false; account = null; plans = emptyList(); checkedAt = null
+                            notice = if (success) null else "Signed out on this device. Browser sign-out could not be completed."
+                        } else auth.login(activity) { success, _ ->
+                            authBusy = false
+                            notice = if (success) null else "Sign-in was not completed. Please retry when you are ready."
+                            if (success) revision++
                         }
                     }
-                    item {
-                        AccountOnboardingCard(details.id, details.onboarding.currentCompleted, saving, notice == null && !loading) {
-                            saving = true; notice = null
-                            scope.launch {
-                                try {
-                                    api.finishOnboarding()
-                                    // Completion is displayed only after the server accepted the explicit action.
-                                    account = account?.takeIf { it.id == details.id && auth.isAuthenticated.value }
-                                        ?.copy(onboarding = AccountOnboarding(1, true))
-                                } catch (failure: Exception) {
-                                    if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
-                                    notice = accountError(failure)
-                                } finally { saving = false }
-                            }
+                }) { Text(if (authBusy) "Please wait…" else if (signedIn) "Sign out" else "Sign in") }
+                Text("Transcripts stay on this device, including after sign-out. Manage or delete them in Transcripts.", style = MaterialTheme.typography.bodySmall)
+                if (signedIn) TextButton(enabled = !loading && !saving, onClick = { revision++ }) { Text("Refresh account") }
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                if (account != null && notice != null) Text("Showing previously received information. Current access and balance could not be checked.")
+            } }
+            val details = account.takeIf { signedIn }
+            if (details != null) {
+                item {
+                    Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Access: ${details.access.state}", style = MaterialTheme.typography.titleMedium)
+                            Text(if (details.access.allowed) "Voice access allowed" else "Voice access currently unavailable")
+                            // Keep server purchase prompts and URLs out of the consumption-only app.
+                            if (!details.access.allowed) Text(when (details.access.state) {
+                                "quota_exhausted" -> "Your usage allowance for this period is exhausted."
+                                "revoked" -> "Account access is paused for review. Contact support for help."
+                                else -> "This account currently has no voice access. Contact support for help."
+                            })
+                            if (!details.access.enforcementEnabled) Text("Usage enforcement is currently off. The server still decides voice access.")
+                            details.access.planId?.let { id -> Text("Plan: ${plans.find { it.id == id }?.name ?: id}") }
+                            Text("Subscription: ${details.subscription.status}")
+                            details.access.expiresAt?.let { Text("Access expires: ${accountDate(it)}") }
+                            Text("Audio remaining: ${String.format(Locale.getDefault(), "%.1f", details.usage.remainingAudioSeconds / 60)} minutes")
+                            Text("Audio used: ${String.format(Locale.getDefault(), "%.1f / %.1f", details.usage.audioSeconds / 60, details.usage.audioSecondsLimit / 60)} minutes")
+                            Text("Processing starts remaining: ${details.usage.remainingProcessingStarts}")
+                            Text("Processing starts used: ${details.usage.processingStarts} / ${details.usage.processingStartsLimit}")
+                            Text("Period starts: ${accountDate(details.usage.periodStart)}")
+                            Text("Resets: ${accountDate(details.usage.periodEnd)}")
+                            checkedAt?.let { Text("Last checked: $it", style = MaterialTheme.typography.bodySmall) }
+                            Text("Purchases and payment management are unavailable in this Android app.", style = MaterialTheme.typography.bodySmall)
+                            planNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                         }
                     }
                 }
                 item {
-                    OutlinedButton(onClick = { nav.navigate(Routes.Settings.Feedback) }) { Text("Help and feedback") }
-                    TextButton(onClick = { nav.navigate(Routes.Settings.Home) }) { Text("Open local transcripts") }
+                    AccountOnboardingCard(details.id, details.onboarding.currentCompleted, saving, notice == null && !loading) {
+                        saving = true; notice = null
+                        scope.launch {
+                            try {
+                                api.finishOnboarding()
+                                // Completion is displayed only after the server accepted the explicit action.
+                                account = account?.takeIf { it.id == details.id && auth.isAuthenticated.value }
+                                    ?.copy(onboarding = AccountOnboarding(1, true))
+                            } catch (failure: Exception) {
+                                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
+                                notice = accountError(failure)
+                            } finally { saving = false }
+                        }
+                    }
                 }
+            }
+            item {
+                OutlinedButton(onClick = { nav.navigate(Routes.Settings.Feedback) }) { Text("Help and feedback") }
             }
         }
     }
@@ -202,7 +198,7 @@ private fun AccountOnboardingCard(accountId: String, completed: Boolean, saving:
     fun setup(action: () -> Unit) {
         try { action(); setupNotice = null } catch (_: Exception) { setupNotice = "Could not open device settings. Open Android Settings to enable the keyboard or microphone permission." }
     }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (completed) "Setup completed for this account" else "Set up voice typing", style = MaterialTheme.typography.titleMedium)
             Text("1. Enable WhisperMe: ${if (enabled) "enabled" else "not enabled"}")

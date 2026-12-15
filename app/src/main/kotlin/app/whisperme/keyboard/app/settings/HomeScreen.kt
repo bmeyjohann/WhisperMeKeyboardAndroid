@@ -17,31 +17,29 @@
 package app.whisperme.keyboard.app.settings
 
 import androidx.compose.runtime.*
-import androidx.compose.material3.*
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.whisperme.keyboard.app.LocalNavController
 import app.whisperme.keyboard.app.Routes
-import app.whisperme.keyboard.lib.compose.FlorisScreen
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import app.whisperme.keyboard.lib.util.InputMethodUtils
 import dev.patrickgold.jetpref.datastore.ui.Preference
 
 @Composable
-fun KeyboardSettingsScreen() = FlorisScreen {
-    title = "Keyboard settings"
-    previewFieldVisible = false
+fun KeyboardSettingsScreen() = WhisperPage(Page.Keyboard) {
     val nav = LocalNavController.current
-    content {
+    Panel {
         KeyboardSetupStatus()
         Preference(title = "Languages and layouts", onClick = { nav.navigate(Routes.Settings.Localization) })
         Preference(title = "Keyboard appearance", onClick = { nav.navigate(Routes.Settings.Theme) })
         Preference(title = "Size and key feedback", onClick = { nav.navigate(Routes.Settings.Keyboard) })
+    }
+    Spacer(Modifier.height(16.dp))
+    Panel {
         var advanced by remember { mutableStateOf(false) }
-        TextButton(onClick = { advanced = !advanced }, modifier = Modifier.padding(8.dp)) {
-            Text(if (advanced) "Hide advanced settings" else "Advanced settings")
-        }
+        AdvancedToggle(advanced) { advanced = !advanced }
         if (advanced) {
             listOf("Toolbar" to Routes.Settings.Smartbar, "Typing" to Routes.Settings.Typing,
                 "Gestures" to Routes.Settings.Gestures, "Clipboard" to Routes.Settings.Clipboard,
@@ -61,13 +59,4 @@ internal fun KeyboardSetupStatus() {
         onClick = { InputMethodUtils.showImeEnablerActivity(context) })
     else if (!selected) Preference(title = "Select WhisperMe keyboard", summary = "Choose WhisperMe to use the microphone in any app.",
         onClick = { InputMethodUtils.showImePicker(context) })
-}
-
-@Composable
-internal fun VoiceAccountSettings() {
-    val nav = LocalNavController.current
-    Preference(title = "Account and usage", summary = "Sign-in, balance, reset date and voice setup.",
-        onClick = { nav.navigate(Routes.Settings.Account) })
-    Preference(title = "Help and feedback", summary = "Report a bug or share an idea without attaching your transcripts.",
-        onClick = { nav.navigate(Routes.Settings.Feedback) })
 }

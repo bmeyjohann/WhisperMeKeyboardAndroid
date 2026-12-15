@@ -1,0 +1,12 @@
+<resources>
+    <string name="wm_transcripts">Transcripts</string>
+    <string name="wm_voice">Voice settings</string>
+    <string name="wm_keyboard">Keyboard settings</string>
+    <string name="wm_account">Account</string>
+    <string name="wm_empty">No transcripts yet</string>
+    <string name="wm_start">Tap the blue waveform on the WhisperMe keyboard to start dictating.</string>
+    <string name="wm_recording">Recording</string>
+    <string name="wm_rules">Dictionary and writing rules</string>
+    <string name="wm_advanced">Advanced</string>
+    <string name="wm_details">Details</string>
+</resources>
